@@ -1,0 +1,9 @@
+*
+!/.gitignore
+!/README.md
+!/demo.py
+!/measure.py
+!/linking.py
+!/test_demo.py
+!/requirements.txt
+!/preview.png

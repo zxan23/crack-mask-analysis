@@ -1,2 +1,48 @@
-# crack-mask-analysis
-OpenCV post-processing for crack masks: boundary refinement, gap linking, and length and width measurement on synthetic data.
+# Crack Mask Analysis
+
+균열 마스크가 실제보다 두꺼우면 폭이 크게 측정된다. 반대로 중간이 끊어지면 하나의 균열을 여러 개로 세게 된다. 이 프로젝트는 **경계 보정과 끝점 연결이 길이·폭 측정에 미치는 영향**을 OpenCV로 살펴본다.
+
+![합성 균열의 입력, 경계 보정, 끝점 연결 결과](preview.png)
+
+왼쪽부터 입력 마스크, 경계 보정, 끝점 연결 결과다. 빨간색은 제거한 외곽 화소, 초록색은 새로 연결한 구간이다.
+
+## 실행
+
+Python 3.12와 CPU에서 확인했다. 데이터 다운로드나 GPU가 필요 없다.
+
+```bash
+python -m venv .venv
+# Windows PowerShell
+.\.venv\Scripts\Activate.ps1
+# macOS 또는 Linux에서는 위 명령 대신 source .venv/bin/activate
+python -m pip install -r requirements.txt
+python demo.py
+python -m unittest -v
+```
+
+실행하면 `output/`에 단계별 비교 이미지 `preview.png`, 최종 이진 마스크 `mask.png`, 연결 영역별 측정값 `measurements.csv`가 생긴다.
+
+## 실험
+
+코드로 그린 균열에 팽창 연산을 적용하고 가운데 일부를 지워 두 종류의 오류를 만들었다. 원래 그린 선은 정답 마스크로 사용했다. 보정 함수는 회색조 영상과 손상된 마스크만 입력받는다.
+
+| 단계 | 정답과의 IoU | 연결 영역 수 |
+| --- | ---: | ---: |
+| 입력 | 0.6049 | 2 |
+| 경계 보정 | 0.9316 | 2 |
+| 끝점 연결 | 0.9436 | 1 |
+
+끝점을 연결했을 때 IoU는 0.0120 올랐지만 두 조각이 하나로 합쳐졌다. 짧은 틈에 해당하는 화소가 적어서 면적 위주의 지표만 보면 연결 효과를 놓치기 쉽다. 표의 수치는 위 합성 예시 한 장에서 얻은 값이다.
+
+## 구현
+
+- **경계 보정** · [demo.py](demo.py)에서 침식으로 내부를 구하고 중심선과 주변보다 어두운 화소를 남긴다. 기존 영역이 여러 조각으로 나뉘면 해당 보정을 취소한다.
+- **끝점 연결** · [linking.py](linking.py)에서 끝점 주변에 직선을 맞춘다. 거리 32px 이내, 양쪽 방향 코사인 0.55 이상인 후보 중 틈이 주변보다 충분히 어두운 경우만 잇는다. 같은 끝점을 두 번 쓰거나 이미 이어진 영역을 다시 연결하지 않는다.
+- **길이와 폭** · [measure.py](measure.py)에서 Guo–Hall 세선화 후 가지 길이를 합산한다. 국소 접선으로 보정한 길이는 `arc_px`, 단순 골격 길이는 `length_px`다. 접선에 수직으로 폭을 재고 방향이 불분명한 곳은 거리 변환으로 추정한다. 평균·중앙값·최대 폭은 각각 `mean_px`, `median_px`, `max_px`다.
+
+## 검증과 한계
+
+[test_demo.py](test_demo.py)는 끊긴 선의 복원, 어두운 선이 없는 틈의 연결 거부, 빈 마스크, 직사각형 회전 후 측정값, 한 화소만 남은 경우를 확인한다. 급한 곡선이나 서로 가까운 평행선에서 끝점 방향이 모호할 수 있다. 축척 정보가 없으므로 단위는 모두 픽셀이다.
+
+컴퓨터비전 수업 프로젝트에서 후처리와 측정 부분을 분리한 공개용 데모다. 원 프로젝트의 U-Net과 Random Forest 대신 합성 입력과 명암 조건을 사용한다. 수업에서 제공된 영상, 마스크, 모델 파일, 실험 결과 및 제출 문서는 포함하지 않는다.
+
